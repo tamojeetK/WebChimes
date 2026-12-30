@@ -19,6 +19,18 @@ You can play Kalimba by following these steps:
 2. Experiment with different patterns and rhythms to create melodies and harmonies. 🎧*Use headphones/earphones for better experience*.
 3. Enjoy playing Kalimba and explore its musical possibilities.
 
+On a phone or tablet, tap the tines with your thumbs, or slide across them for a glissando.
+
+## 🎼Follow along
+
+Open the **songbook** from the paper note and pick a song. The next tine glows, the tab scrolls up under it, and it waits for you, so you can play at your own pace. **Hear it** plays the song for you first.
+
+You can also paste a letter tab (`C D E`) or number tab (`1 2 3`) you found online. It is transposed to fit the nine tines and saved in your browser.
+
+The nine recordings sound Eb4 F4 G4 A4 Bb4 C5 D5 Eb5 F5. When a song needs another note, a tine is retuned by up to two semitones for that song only.
+
+To add a song for everyone, add an entry to `songs.js` in its original key. `follow.js` does the arranging. *One Summer's Day*, *Promise of the World* and *A Town with an Ocean View* are copyrighted, so only their opening phrases are included.
+
 ## 🖇️Kalimba's connection with Mbira
 
 Kalimba is connected to Mbira in many ways, as they are both musical instruments that belong to
