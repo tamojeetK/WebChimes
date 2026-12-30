@@ -183,6 +183,8 @@ window.Kalimba = (() => {
     window.addEventListener("pointerup", lift);
     window.addEventListener("pointercancel", lift);
     board.addEventListener("contextmenu", (e) => e.preventDefault());
+    // Otherwise Chrome reads a fast slide as a fling and swallows the next tap.
+    board.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
 
     // Screen readers send a click with no pointer behind it.
     board.addEventListener("click", (e) => {
