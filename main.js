@@ -1,47 +1,231 @@
-document.addEventListener("keydown", function (e) {
-    const keyPress = document.querySelector(`.main-keys[data-key="${e.key}"]`);
-    const audioSource = document.querySelector(`audio[data-key="${e.key}"]`);
+/*
+ * The instrument. Every tine is a .main-keys element paired with an <audio>
+ * element through data-key. Keyboard, touch, mouse and the follow-along all end
+ * up in Kalimba.press(), so there is one way to make a sound.
+ */
+window.Kalimba = (() => {
+    const board = document.getElementById("main");
+    const listeners = [];
+    const tines = {};
 
-    if (!audioSource) return;
-    audioSource.currentTime = 0;
-    audioSource.play();
+    // What each recording actually sounds like, as MIDI note numbers.
+    const PITCH = { a: 75, s: 72, d: 69, f: 65, g: 63, h: 67, j: 70, k: 74, l: 77 };
+    const NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+    const noteName = (midi) => NAMES[((midi % 12) + 12) % 12];
 
-    keyPress.classList.add("pressed");
+    document.querySelectorAll(".main-keys").forEach((el) => {
+        const key = el.dataset.key;
+        tines[key] = {
+            key,
+            el,
+            label: el.querySelector(".note"),
+            audio: document.querySelector(`audio[data-key="${key}"]`),
+            pitch: PITCH[key],
+            shift: 0,
+            holds: 0,
+            sample: null,
+            voice: null,
+        };
+    });
 
-});
+    /* ---------- sound ---------- */
 
-document.addEventListener("keyup", function (e) {
-    const keyPress = document.querySelector(`.main-keys[data-key="${e.key}"]`);
-    if (!keyPress) return;
-    keyPress.classList.remove("pressed");
-});
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    let ctx = null;
+    let output = null;
 
+    // Decoded samples start instantly and overlap, which phones can't do with
+    // <audio>. Until they are ready (or if they can't load, as when the page is
+    // opened straight from disk) the <audio> element plays instead.
+    function loadSamples() {
+        if (!AudioCtx || !OfflineCtx || location.protocol === "file:") return;
+        const decoder = new OfflineCtx(1, 1, 44100);
+        Object.values(tines).forEach(async (tine) => {
+            try {
+                const response = await fetch(tine.audio.src);
+                if (!response.ok) return;
+                const data = await response.arrayBuffer();
+                const buffer = await new Promise((ok, fail) => decoder.decodeAudioData(data, ok, fail));
+                tine.sample = { buffer, start: findAttack(buffer) };
+            } catch (err) {
+                console.warn(`Tine ${tine.key} is using its <audio> element:`, err);
+            }
+        });
+    }
+
+    // The recordings open with about 50ms of silence, which is felt as lag.
+    function findAttack(buffer) {
+        const data = buffer.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+        let i = 0;
+        while (i < data.length && Math.abs(data[i]) < peak * 0.05) i++;
+        return Math.max(0, i / buffer.sampleRate - 0.004);
+    }
+
+    function wakeAudio() {
+        if (!AudioCtx) return;
+        if (!ctx) {
+            // Play even when an iPhone's silent switch is on, like a music app.
+            if (navigator.audioSession) navigator.audioSession.type = "playback";
+            ctx = new AudioCtx({ latencyHint: "interactive" });
+            output = ctx.createDynamicsCompressor();
+            output.connect(ctx.destination);
+        }
+        if (ctx.state !== "running") ctx.resume().catch(() => {});
+    }
+
+    function sound(tine) {
+        const rate = Math.pow(2, tine.shift / 12);
+        wakeAudio();
+
+        if (!ctx || !tine.sample) {
+            tine.audio.preservesPitch = tine.audio.webkitPreservesPitch = false;
+            tine.audio.playbackRate = rate;
+            tine.audio.currentTime = 0;
+            tine.audio.play().catch(() => {});
+            return;
+        }
+
+        const now = ctx.currentTime;
+        if (tine.voice) tine.voice.gain.setTargetAtTime(0, now, 0.012);
+        const source = ctx.createBufferSource();
+        const volume = ctx.createGain();
+        source.buffer = tine.sample.buffer;
+        source.playbackRate.value = rate;
+        source.connect(volume).connect(output);
+        source.start(now, tine.sample.start);
+        source.onended = () => volume.disconnect();
+        tine.voice = volume;
+    }
+
+    /* ---------- plucking ---------- */
+
+    function press(key, by = "player") {
+        const tine = tines[key];
+        if (!tine) return;
+        sound(tine);
+        tine.holds++;
+        tine.el.classList.add("pressed");
+        tine.el.classList.remove("ringing");
+        listeners.forEach((fn) => fn(key, by));
+    }
+
+    function release(key) {
+        const tine = tines[key];
+        if (!tine || !tine.holds) return;
+        if (--tine.holds) return;
+        tine.el.classList.remove("pressed");
+        void tine.el.offsetWidth; // restart the wobble
+        tine.el.classList.add("ringing");
+    }
+
+    /* ---------- keyboard ---------- */
+
+    const heldKeys = new Set();
+    const typing = (el) => el.closest("input, textarea, select, dialog");
+
+    document.addEventListener("keydown", (e) => {
+        const key = e.key.toLowerCase();
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !tines[key]) return;
+        if (typing(e.target) || heldKeys.has(key)) return;
+        heldKeys.add(key);
+        press(key);
+    });
+
+    document.addEventListener("keyup", (e) => {
+        const key = e.key.toLowerCase();
+        if (heldKeys.delete(key)) release(key);
+    });
+
+    /* ---------- touch and mouse ---------- */
+
+    const pointers = new Map(); // pointerId -> key under that finger, or null
+
+    // Each tine owns its full column plus a little below its tip, so thumbs
+    // don't have to be precise.
+    function tineAt(x, y) {
+        for (const { key, el } of Object.values(tines)) {
+            const box = el.parentElement.getBoundingClientRect();
+            const tip = el.getBoundingClientRect().bottom;
+            if (x >= box.left && x < box.right && y >= box.top - 12 && y <= tip + 18) return key;
+        }
+        return null;
+    }
+
+    board.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const key = tineAt(e.clientX, e.clientY);
+        pointers.set(e.pointerId, key);
+        if (!key) return;
+        press(key);
+        if (e.pointerType === "touch" && navigator.vibrate) navigator.vibrate(8);
+    });
+
+    // Slide across the tines for a glissando.
+    window.addEventListener("pointermove", (e) => {
+        if (!pointers.has(e.pointerId)) return;
+        const before = pointers.get(e.pointerId);
+        const now = tineAt(e.clientX, e.clientY);
+        if (now === before) return;
+        if (before) release(before);
+        if (now) press(now);
+        pointers.set(e.pointerId, now);
+    });
+
+    function lift(e) {
+        wakeAudio(); // phones only unlock sound when the finger lifts
+        const key = pointers.get(e.pointerId);
+        pointers.delete(e.pointerId);
+        if (key) release(key);
+    }
+    window.addEventListener("pointerup", lift);
+    window.addEventListener("pointercancel", lift);
+    board.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    // Screen readers send a click with no pointer behind it.
+    board.addEventListener("click", (e) => {
+        const el = e.target.closest(".main-keys");
+        if (el && e.detail === 0) tap(el.dataset.key);
+    });
+
+    function tap(key, by) {
+        press(key, by);
+        setTimeout(() => release(key), 160);
+    }
+
+    // Leaving the page mid-note would otherwise strand a tine down.
+    window.addEventListener("blur", () => {
+        heldKeys.forEach(release);
+        heldKeys.clear();
+        pointers.forEach((key) => key && release(key));
+        pointers.clear();
+    });
+
+    /* ---------- tuning ---------- */
+
+    // shifts: { d: -1 } lowers that tine a semitone. No argument resets.
+    function tune(shifts = {}) {
+        Object.values(tines).forEach((tine) => {
+            tine.shift = shifts[tine.key] || 0;
+            const name = noteName(tine.pitch + tine.shift);
+            tine.label.textContent = name;
+            tine.el.classList.toggle("retuned", tine.shift !== 0);
+            tine.el.setAttribute("aria-label", `${name}, key ${tine.key.toUpperCase()}`);
+        });
+    }
+
+    tune();
+    loadSamples();
+
+    return { tines, noteName, tap, tune, onPress: (fn) => listeners.push(fn) };
+})();
 
 window.addEventListener("load", () => {
-    let loader = document.querySelector(".preloader");
+    const loader = document.querySelector(".preloader");
     setTimeout(() => {
         loader.classList.add("preloader-hidden");
-        loader.addEventListener("transitionend", () => {
-            document.body.removeChild(loader);
-        });
+        setTimeout(() => loader.remove(), 800);
     }, 2000);
 });
-
-
-
-
-// ------------============for MOUSE Click============------------
-// const keys = document.querySelectorAll('.main-keys');
-// keys.forEach(key => {
-//     key.addEventListener('click', function () {
-//         const keyPress = this;
-//         const audioSource = document.querySelector(`audio[data-key="${keyPress.getAttribute('data-key')}"]`);
-
-//         if (!audioSource) return;
-//         audioSource.currentTime = 0;
-//         audioSource.play();
-
-//         keyPress.classList.add("pressed");
-//     });
-
-// });

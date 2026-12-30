@@ -3,73 +3,140 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="A virtual kalimba you can play by keyboard or touch, with songs to follow along.">
+    <meta name="theme-color" content="#1e1e1e">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dorsa&family=Rubik+Pixels&family=Special+Elite&family=Tulpen+One&display=swap">
     <link rel="stylesheet" href="style.css">
     <title>WebChimes</title>
     <link rel="icon" type="image/x-icon" href="./img/favicon_io/favicon-32x32.png">
+    <link rel="apple-touch-icon" href="./img/favicon_io/apple-touch-icon.png">
+    <link rel="manifest" href="./img/favicon_io/site.webmanifest">
 </head>
 
 <body>
     <div class="preloader"></div>
 
-    <h1 class="main">WebChimes
-        <h2>A virtual Kalimba</h2>
-    </h1>
+    <header class="masthead">
+        <h1 class="main">WebChimes</h1>
+        <p class="tagline">A virtual Kalimba</p>
+    </header>
 
-    <div class="main-board" id="main">
-        <div class="bar-above"></div>
-        <div class="bar-below"></div>
-        <div data-key="a" data-keyCode="65" class="main-keys">E<div class="submain-key">A</div>
+    <div class="player" id="player" hidden>
+        <div class="player-song">
+            <strong id="song-title"></strong>
+            <span id="progress"></span>
         </div>
-        <div data-key="s" data-keyCode="83" class="main-keys">C<div class="submain-key">S</div>
-        </div>
-        <div data-key="d" data-keyCode="68" class="main-keys">A<div class="submain-key">D</div>
-        </div>
-        <div data-key="f" data-keyCode="70" class="main-keys">F<div class="submain-key">F</div>
-        </div>
-        <div data-key="g" data-keyCode="71" class="main-keys">Eb<div class="submain-key">G</div>
-        </div>
-        <div data-key="h" data-keyCode="72" class="main-keys">G<div class="submain-key">H</div>
-        </div>
-        <div data-key="j" data-keyCode="74" class="main-keys">Bb<div class="submain-key">J</div>
-        </div>
-        <div data-key="k" data-keyCode="75" class="main-keys">D<div class="submain-key">K</div>
-        </div>
-        <div data-key="l" data-keyCode="76" class="main-keys">F<div class="submain-key">L</div>
+        <div class="player-buttons">
+            <button type="button" id="listen" aria-pressed="false">Hear it</button>
+            <button type="button" id="speed">Speed 1×</button>
+            <button type="button" id="restart">Restart</button>
+            <button type="button" id="change-song">Songs</button>
+            <button type="button" id="stop">Close</button>
         </div>
     </div>
-    <div class="instruction-container">
+
+    <main class="stage">
+        <div class="main-board" id="main">
+            <div class="bar-above"></div>
+            <div class="bar-below"></div>
+            <div class="slot">
+                <div data-key="a" data-keyCode="65" class="main-keys" role="button"><span class="note">Eb</span><div class="submain-key">A</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="s" data-keyCode="83" class="main-keys" role="button"><span class="note">C</span><div class="submain-key">S</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="d" data-keyCode="68" class="main-keys" role="button"><span class="note">A</span><div class="submain-key">D</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="f" data-keyCode="70" class="main-keys" role="button"><span class="note">F</span><div class="submain-key">F</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="g" data-keyCode="71" class="main-keys" role="button"><span class="note">Eb</span><div class="submain-key">G</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="h" data-keyCode="72" class="main-keys" role="button"><span class="note">G</span><div class="submain-key">H</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="j" data-keyCode="74" class="main-keys" role="button"><span class="note">Bb</span><div class="submain-key">J</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="k" data-keyCode="75" class="main-keys" role="button"><span class="note">D</span><div class="submain-key">K</div></div>
+            </div>
+            <div class="slot">
+                <div data-key="l" data-keyCode="76" class="main-keys" role="button"><span class="note">F</span><div class="submain-key">L</div></div>
+            </div>
+        </div>
+
+        <section class="sheet" id="sheet" aria-label="Tab" hidden>
+            <ol class="lane" id="lane"></ol>
+            <div class="result" id="result" role="status" hidden>
+                <p id="result-text"></p>
+                <button type="button" id="again">Play again</button>
+                <button type="button" id="next-song">Another song</button>
+            </div>
+        </section>
+        <p class="song-notes" id="song-notes"></p>
+    </main>
+
+    <aside class="instruction-container">
+        <h2>INSTRUCTIONS:</h2>
         <ul class="instruction-list">
-            INSTRUCTIONS:
-            <li class="instruction-list-item">
+            <li class="instruction-list-item for-keyboard">
                 Musical Notes
                 <div class="main-key">A</div>
             </li>
-            <li class="instruction-list-item">
+            <li class="instruction-list-item for-keyboard">
                 Keyboard Input
                 <div class="submain-key">A</div>
-
+            </li>
+            <li class="instruction-list-item for-touch">
+                Tap a tine to pluck it, or slide across them all
             </li>
             <li class="instruction-list-item">
                 Playable Follow along <br />
-                <a href="#">Coming soon</a>
+                <button type="button" id="open-songbook">Open the songbook</button>
             </li>
         </ul>
-    </div>
+    </aside>
 
+    <dialog class="songbook" id="songbook" aria-labelledby="songbook-title">
+        <div class="songbook-page">
+            <div class="songbook-top">
+                <h2 id="songbook-title">Songbook</h2>
+                <button type="button" id="close-songbook">Close</button>
+            </div>
+            <button type="button" class="surprise" id="surprise">Pick one for me</button>
+            <ul class="song-list" id="song-list"></ul>
 
-    <audio data-key="a" data-keyCode="65" src="./audio/Eb1.mp3"></audio>
-    <audio data-key="s" data-keyCode="83" src="./audio/C1.mp3"></audio>
-    <audio data-key="d" data-keyCode="68" src="./audio/A1.mp3"></audio>
-    <audio data-key="f" data-keyCode="70" src="./audio/F1.mp3"></audio>
-    <audio data-key="g" data-keyCode="71" src="./audio/Eb2.mp3"></audio>
-    <audio data-key="h" data-keyCode="72" src="./audio/G2.mp3"></audio>
-    <audio data-key="j" data-keyCode="74" src="./audio/Bb1.mp3"></audio>
-    <audio data-key="k" data-keyCode="75" src="./audio/D1.mp3"></audio>
-    <audio data-key="l" data-keyCode="76" src="./audio/F2.mp3"></audio>
+            <form id="paste-form" class="paste">
+                <h3>Add a tab you found</h3>
+                <p>Paste letter or number notes. It gets arranged for these nine tines and saved on this device.</p>
+                <label for="paste-title">Song name</label>
+                <input id="paste-title" maxlength="60" autocomplete="off">
+                <label for="paste">Notes</label>
+                <textarea id="paste" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="C C G G A A G&#10;1 1 5 5 6 6 5&#10;C5 or C' or 1° for higher notes"></textarea>
+                <p class="paste-status" id="paste-status" role="status"></p>
+                <button type="submit">Play this tab</button>
+            </form>
+        </div>
+    </dialog>
+
+    <audio data-key="a" data-keyCode="65" src="./audio/Eb1.mp3" preload="auto"></audio>
+    <audio data-key="s" data-keyCode="83" src="./audio/C1.mp3" preload="auto"></audio>
+    <audio data-key="d" data-keyCode="68" src="./audio/A1.mp3" preload="auto"></audio>
+    <audio data-key="f" data-keyCode="70" src="./audio/F1.mp3" preload="auto"></audio>
+    <audio data-key="g" data-keyCode="71" src="./audio/Eb2.mp3" preload="auto"></audio>
+    <audio data-key="h" data-keyCode="72" src="./audio/G2.mp3" preload="auto"></audio>
+    <audio data-key="j" data-keyCode="74" src="./audio/Bb1.mp3" preload="auto"></audio>
+    <audio data-key="k" data-keyCode="75" src="./audio/D1.mp3" preload="auto"></audio>
+    <audio data-key="l" data-keyCode="76" src="./audio/F2.mp3" preload="auto"></audio>
     <script src="main.js"></script>
+    <script src="songs.js"></script>
+    <script src="follow.js"></script>
 
 </body>
-
 
 </html>
