@@ -29,6 +29,17 @@ You can also paste a letter tab (`C D E`) or number tab (`1 2 3`) you found onli
 
 The nine recordings sound Eb4 F4 G4 A4 Bb4 C5 D5 Eb5 F5. When a song needs another note, a tine is retuned by up to two semitones for that song only.
 
+**Keep time** scrolls the tab with a metronome and scores how close you are to the beat.
+
+Two extras in the songbook are off unless you turn them on:
+
+- **Two thumbs** adds bass notes. They are worked out from the song's key by `follow.js`, not taken from the original scores.
+- **17 tines** adds eight outer tines, played with `Q` `W` `E` `R` and `U` `I` `O` `P`. They reuse the nine recordings at a higher pitch.
+
+**Record a tune** saves what you play as a link. The tune is inside the link itself, so nothing is uploaded.
+
+After the first visit the site also works offline, and you can install it from your browser. If you change a picture or sound, rename `CACHE` in `sw.js` so people get the new one.
+
 To add a song for everyone, add an entry to `songs.js` in its original key. `follow.js` does the arranging. *One Summer's Day*, *Promise of the World* and *A Town with an Ocean View* are copyrighted, so only their opening phrases are included.
 
 ## 🖇️Kalimba's connection with Mbira

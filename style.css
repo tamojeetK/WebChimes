@@ -6,6 +6,8 @@
     --slot-gap: 0.5vw;
     --note-size: 2.5vw;
     --cap-size: 1.5vw;
+    --count: 9;                /* tines */
+    --taper: 0.1575;           /* how much shorter each tine is than its inner neighbour */
 
     --ground: #1e1e1e;
     --lime: #aacc00;
@@ -148,7 +150,7 @@ h1.main {
     flex-direction: column;
     align-items: center;
     width: 100%;
-    height: calc(var(--tine-max) * var(--length));
+    height: calc(var(--tine-max) * (1 - var(--rank) * var(--taper)));
     padding-top: calc(var(--tine-max) * 0.12);
     cursor: pointer;
     border-radius: 0 0 50px 50px;
@@ -175,11 +177,16 @@ h1.main {
     position: relative;
 }
 
-[data-key="a"], [data-key="l"] { --tine: #007f5f; --length: 0.37; }
-[data-key="s"], [data-key="k"] { --tine: #2b9348; --length: 0.53; }
-[data-key="d"], [data-key="j"] { --tine: #55a630; --length: 0.69; }
-[data-key="f"], [data-key="h"] { --tine: #80b918; --length: 0.84; }
-[data-key="g"]                 { --tine: #aacc00; --length: 1; }
+/* --rank counts outward from the longest tine in the middle. */
+[data-key="g"]                 { --tine: #aacc00; --rank: 0; }
+[data-key="f"], [data-key="h"] { --tine: #80b918; --rank: 1; }
+[data-key="d"], [data-key="j"] { --tine: #55a630; --rank: 2; }
+[data-key="s"], [data-key="k"] { --tine: #2b9348; --rank: 3; }
+[data-key="a"], [data-key="l"] { --tine: #007f5f; --rank: 4; }
+[data-key="r"], [data-key="u"] { --tine: #00746a; --rank: 5; }
+[data-key="e"], [data-key="i"] { --tine: #006874; --rank: 6; }
+[data-key="w"], [data-key="o"] { --tine: #1f5c7a; --rank: 7; }
+[data-key="q"], [data-key="p"] { --tine: #37507c; --rank: 8; }
 
 .submain-key {
     display: grid;
@@ -232,7 +239,7 @@ h1.main {
     background: var(--paper) url(./img/page.webp) center / cover;
 }
 
-/* Same nine columns as the tines above: the board's padding, seen from a sheet
+/* Same columns as the tines above: the board's padding, seen from a sheet
    that is 94% of the board's width. */
 .lane {
     position: absolute;
@@ -250,7 +257,7 @@ h1.main {
     left: 0;
     right: 0;
     height: 10000px;
-    background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 18 - 0.5px), #37251e40 calc(100% / 18 - 0.5px) calc(100% / 18 + 0.5px), transparent calc(100% / 18 + 0.5px) calc(100% / 9));
+    background: repeating-linear-gradient(90deg, transparent 0 calc(50% / var(--count) - 0.5px), #37251e40 calc(50% / var(--count) - 0.5px) calc(50% / var(--count) + 0.5px), transparent calc(50% / var(--count) + 0.5px) calc(100% / var(--count)));
 }
 
 .lane li {
@@ -262,7 +269,7 @@ h1.main {
 
 .chip {
     position: absolute;
-    left: calc((var(--col) + 0.5) * 100% / 9);
+    left: calc((var(--col) + 0.5) * 100% / var(--count));
     display: flex;
     justify-content: center;
     align-items: center;
@@ -293,6 +300,28 @@ h1.main {
     opacity: 0;
 }
 
+/* Timed play: the sheet moves every frame and notes show how they went. */
+.lane.rolling {
+    transition: none;
+}
+
+.rolling .done .chip {
+    opacity: 0.88;
+}
+
+.lane .chip.hit {
+    background: #fff6d8;
+    color: var(--ink);
+}
+
+.lane .chip.hit kbd {
+    color: inherit;
+}
+
+.lane .chip.missed {
+    opacity: 0.35;
+}
+
 .result {
     position: absolute;
     inset: 0;
@@ -309,6 +338,15 @@ h1.main {
     text-align: center;
     font: 700 34px/1.1 'Tulpen One', sans-serif;
     letter-spacing: 1px;
+}
+
+.result .result-detail {
+    font: 600 16px/1.4 system-ui, sans-serif;
+    letter-spacing: 0;
+}
+
+.result-detail:empty {
+    display: none;
 }
 
 .result button,
@@ -383,7 +421,19 @@ body:not(.following) .song-notes {
     background: #444;
 }
 
-#listen {
+#take-link {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding: 10px;
+    border: 0;
+    border-radius: 6px;
+    background: #fff6d8;
+    color: var(--ink);
+    font-size: 16px;
+}
+
+#listen,
+.player-buttons .lead {
     background: var(--lime);
     color: #1a2000;
     font-weight: 600;
@@ -420,7 +470,8 @@ body:not(.following) .song-notes {
     text-shadow: #000 1px 2px 8px;
 }
 
-#open-songbook {
+#open-songbook,
+#record {
     min-height: 32px;
     color: var(--link);
     letter-spacing: inherit;
@@ -477,6 +528,30 @@ body:not(.following) .song-notes {
     padding: 0 8px;
     text-decoration: underline;
     text-underline-offset: 3px;
+}
+
+.options {
+    margin: 6px 0;
+}
+
+.options label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.options input {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--ink);
+}
+
+#wide-hint {
+    display: none;
+    font-size: 14px;
 }
 
 .surprise {
@@ -579,12 +654,30 @@ body:not(.following) .song-notes {
     display: none;
 }
 
+/* ---------- seventeen tines ---------- */
+
+.wide {
+    --board-w: 64vw;
+    --board-pad: 5%;
+    --slot-gap: 0.25vw;
+    --count: 17;
+    --taper: 0.086;
+    --note-size: 2.2vw;
+}
+
+.wide .chip {
+    width: calc(100% / var(--count));
+    margin-left: calc(-50% / var(--count));
+    max-width: none;
+    gap: 3px;
+}
+
 /* ---------- narrower than a desktop: paper goes under the board ---------- */
 
 @media (max-width: 1023px) {
     :root {
         --board-w: min(100vw - 16px, 680px);
-        --tine-max: 50svh;
+        --tine-max: 47svh;
         --board-pad: 3.5%;
         --slot-gap: clamp(1px, 0.4vw, 5px);
         --note-size: clamp(26px, 6vw, 40px);
@@ -593,6 +686,18 @@ body:not(.following) .song-notes {
 
     .following {
         --tine-max: 34svh;
+    }
+
+    .wide {
+        --board-w: min(100vw - 8px, 900px);
+        --board-pad: 1.5%;
+        --slot-gap: clamp(0.5px, 0.2vw, 3px);
+        --note-size: clamp(18px, 4.4vw, 34px);
+        --cap-size: 20px;
+    }
+
+    .wide .chip {
+        font-size: 13px;
     }
 
     .masthead {
@@ -636,7 +741,8 @@ body:not(.following) .song-notes {
         font-size: 40px;
     }
 
-    #open-songbook {
+    #open-songbook,
+    #record {
         min-height: 44px;
     }
 
@@ -667,12 +773,12 @@ body:not(.following) .song-notes {
     }
 
     .player-buttons button {
-        padding: 0 4px;
-        font-size: 13px;
+        padding: 0 3px;
+        font-size: 12.5px;
     }
 
     #listen {
-        min-width: 58px;
+        min-width: 52px;
     }
 }
 
@@ -704,6 +810,16 @@ body:not(.following) .song-notes {
 
     .following .main-board {
         padding-bottom: 20px;
+    }
+
+    .taking .masthead {
+        display: none;
+    }
+
+    .wide {
+        --board-w: calc(100vw - 16px);
+        --board-pad: 2%;
+        --note-size: 26px;
     }
 
     .instruction-container {
@@ -760,7 +876,11 @@ body:not(.following) .song-notes {
         display: none;
     }
 
-    .chip {
+    #wide-hint {
+        display: block;
+    }
+
+    body:not(.wide) .chip {
         width: 36px;
         margin-left: -18px;
     }
