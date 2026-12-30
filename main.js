@@ -10,23 +10,38 @@ window.Kalimba = (() => {
 
     // What each recording actually sounds like, as MIDI note numbers.
     const PITCH = { a: 75, s: 72, d: 69, f: 65, g: 63, h: 67, j: 70, k: 74, l: 77 };
+    // The optional outer tines have no recordings of their own. Each borrows
+    // one from above, raised by this many semitones.
+    const OUTER = {
+        r: ["l", 2], u: ["l", 4], e: ["l", 5], i: ["l", 7],
+        w: ["k", 12], o: ["a", 12], q: ["l", 12], p: ["l", 14],
+    };
+    let size = 9;
     const NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
     const noteName = (midi) => NAMES[((midi % 12) + 12) % 12];
 
     document.querySelectorAll(".main-keys").forEach((el) => {
         const key = el.dataset.key;
+        const [recording, raise] = OUTER[key] || [key, 0];
         tines[key] = {
             key,
             el,
+            outer: key in OUTER,
+            recording,
+            raise,
             label: el.querySelector(".note"),
-            audio: document.querySelector(`audio[data-key="${key}"]`),
-            pitch: PITCH[key],
+            audio: document.querySelector(`audio[data-key="${recording}"]`),
+            pitch: PITCH[recording] + raise,
             shift: 0,
             holds: 0,
             sample: null,
             voice: null,
         };
     });
+
+    // The tines in play, left to right.
+    const active = () => Object.values(tines).filter((t) => size === 17 || !t.outer);
+    const playable = (key) => Boolean(tines[key]) && (size === 17 || !tines[key].outer);
 
     /* ---------- sound ---------- */
 
@@ -41,13 +56,14 @@ window.Kalimba = (() => {
     function loadSamples() {
         if (!AudioCtx || !OfflineCtx || location.protocol === "file:") return;
         const decoder = new OfflineCtx(1, 1, 44100);
-        Object.values(tines).forEach(async (tine) => {
+        Object.values(tines).filter((t) => !t.outer).forEach(async (tine) => {
             try {
                 const response = await fetch(tine.audio.src);
                 if (!response.ok) return;
                 const data = await response.arrayBuffer();
                 const buffer = await new Promise((ok, fail) => decoder.decodeAudioData(data, ok, fail));
-                tine.sample = { buffer, start: findAttack(buffer) };
+                const sample = { buffer, start: findAttack(buffer) };
+                Object.values(tines).forEach((t) => t.recording === tine.key && (t.sample = sample));
             } catch (err) {
                 console.warn(`Tine ${tine.key} is using its <audio> element:`, err);
             }
@@ -77,7 +93,7 @@ window.Kalimba = (() => {
     }
 
     function sound(tine) {
-        const rate = Math.pow(2, tine.shift / 12);
+        const rate = Math.pow(2, (tine.raise + tine.shift) / 12);
         wakeAudio();
 
         if (!ctx || !tine.sample) {
@@ -100,11 +116,30 @@ window.Kalimba = (() => {
         tine.voice = volume;
     }
 
+    // A metronome tick, `delay` seconds from now.
+    function tick(delay, strong) {
+        wakeAudio();
+        if (!ctx) return;
+        const when = ctx.currentTime + Math.max(0, delay);
+        const wave = ctx.createOscillator();
+        const volume = ctx.createGain();
+        wave.frequency.value = strong ? 1500 : 1100;
+        volume.gain.setValueAtTime(strong ? 0.16 : 0.08, when);
+        volume.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+        wave.connect(volume).connect(output);
+        wave.start(when);
+        wave.stop(when + 0.06);
+        wave.onended = () => volume.disconnect();
+    }
+
+    // How long sound takes to reach the player's ears, in seconds.
+    const latency = () => (ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0);
+
     /* ---------- plucking ---------- */
 
     function press(key, by = "player") {
+        if (!playable(key)) return;
         const tine = tines[key];
-        if (!tine) return;
         sound(tine);
         tine.holds++;
         tine.el.classList.add("pressed");
@@ -128,7 +163,7 @@ window.Kalimba = (() => {
 
     document.addEventListener("keydown", (e) => {
         const key = e.key.toLowerCase();
-        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !tines[key]) return;
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playable(key)) return;
         if (typing(e.target) || heldKeys.has(key)) return;
         heldKeys.add(key);
         press(key);
@@ -146,7 +181,7 @@ window.Kalimba = (() => {
     // Each tine owns its full column plus a little below its tip, so thumbs
     // don't have to be precise.
     function tineAt(x, y) {
-        for (const { key, el } of Object.values(tines)) {
+        for (const { key, el } of active()) {
             const box = el.parentElement.getBoundingClientRect();
             const tip = el.getBoundingClientRect().bottom;
             if (x >= box.left && x < box.right && y >= box.top - 12 && y <= tip + 18) return key;
@@ -218,11 +253,27 @@ window.Kalimba = (() => {
         });
     }
 
+    // Nine tines is the instrument; seventeen is there for anyone who wants it.
+    function resize(count) {
+        size = count === 17 ? 17 : 9;
+        document.body.classList.toggle("wide", size === 17);
+        Object.values(tines).forEach((t) => t.outer && (t.el.parentElement.hidden = size !== 17));
+    }
+
     tune();
     loadSamples();
 
-    return { tines, noteName, tap, tune, onPress: (fn) => listeners.push(fn) };
+    return {
+        tines, active, noteName, tap, tune, tick, latency, resize, wake: wakeAudio,
+        get size() { return size; },
+        onPress: (fn) => listeners.push(fn),
+    };
 })();
+
+// Keeps a copy of the site on the device so it opens without a connection.
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("Offline copy unavailable:", err));
+}
 
 window.addEventListener("load", () => {
     const loader = document.querySelector(".preloader");
